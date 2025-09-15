@@ -1,0 +1,418 @@
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Interactive Labor Market: Microfounded Supply & Demand</title>
+<style>
+  :root{
+    --bg:#0b1020; --panel:#141a32; --panel-2:#0f1530; --ink:#eaf0ff; --muted:#a9b3d6;
+    --accent:#6aa6ff; --accent-2:#9ef0a0; --warn:#ffad5c; --grid:#233056;
+    --supply:#9ef0a0; --demand:#6aa6ff; --eq:#ff6ea8;
+  }
+  html,body{height:100%}
+  body{
+    margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji";
+    background: radial-gradient(1200px 600px at 20% -10%, #1a2350 0%, var(--bg) 45%, #070b18 100%);
+    color:var(--ink);
+    display:flex; flex-direction:column; gap:16px;
+  }
+  header{padding:16px 20px 0 20px}
+  header h1{margin:0; font-weight:700; letter-spacing:.3px; font-size:clamp(18px,2.2vw,22px)}
+  header p{margin:6px 0 0 0; color:var(--muted); font-size:14px}
+
+  .wrap{
+    display:grid; gap:16px;
+    grid-template-columns: 320px 1fr;
+    padding:12px 16px 24px;
+  }
+  @media (max-width: 900px){ .wrap{grid-template-columns:1fr} }
+
+  .panel{
+    background: linear-gradient(180deg, var(--panel) 0%, var(--panel-2) 100%);
+    border:1px solid #1e2747; border-radius:14px; padding:14px;
+    box-shadow: 0 10px 30px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,0.03);
+  }
+  .panel h2{margin:2px 0 10px 0; font-size:15px; color:#dce6ff; letter-spacing:.2px}
+  .control{margin:12px 0 14px}
+  .control label{display:flex; justify-content:space-between; gap:10px; font-size:13px; color:var(--muted)}
+  .control .value{color:#dce6ff; font-variant-numeric:tabular-nums}
+  .control input[type="range"]{width:100%}
+  .hint{color:var(--muted); font-size:12px; margin-top:6px; line-height:1.3}
+
+  .legend{
+    display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-top:10px; font-size:12px; color:var(--muted)
+  }
+  .key{display:inline-flex; align-items:center; gap:8px; padding:4px 8px; border-radius:999px; background:#0f1733; border:1px solid #22305a}
+  .dot{width:12px; height:12px; border-radius:50%}
+  .dot.s{background:var(--supply)}
+  .dot.d{background:var(--demand)}
+  .dot.e{background:var(--eq)}
+
+  .canvas-panel{position:relative; overflow:hidden}
+  .topbar{
+    display:flex; justify-content:space-between; gap:12px; align-items:baseline; margin-bottom:8px;
+  }
+  .topbar .stats{display:flex; gap:18px; flex-wrap:wrap; font-size:13px; color:var(--muted)}
+  .stat b{color:#fff}
+  .svg-wrap{
+    background: radial-gradient(1000px 500px at 70% -30%, rgba(80,120,255,0.15), rgba(0,0,0,0)) , #0b1020;
+    border:1px solid #1f2a52; border-radius:12px; height:62vh; min-height:420px; position:relative;
+  }
+  svg{display:block; width:100%; height:100%}
+  .axis line, .axis path{stroke:#5f6fa5; stroke-width:1}
+  .axis .tick line{stroke:#41507c; opacity:.6}
+  .axis text{fill:#cfe0ff; font-size:11px}
+  .grid line{stroke:var(--grid); stroke-width:1}
+  .curve{fill:none; stroke-width:2.5}
+  .curve.supply{stroke:var(--supply); filter: drop-shadow(0 0 6px rgba(158,240,160,.25))}
+  .curve.demand{stroke:var(--demand); filter: drop-shadow(0 0 6px rgba(106,166,255,.25))}
+  .eq-line{stroke-dasharray:6 6; stroke:#ffb4d0; opacity:.9}
+  .eq-point{fill:var(--eq); stroke:#fff; stroke-width:1}
+  .label{fill:#e6edff; font-size:12px; paint-order:stroke; stroke:#091125; stroke-width:4px; stroke-linejoin:round}
+  .formula{
+    margin-top:10px; font-size:12px; color:var(--muted); line-height:1.35;
+    background:#0e1430; border:1px solid #20305a; border-radius:10px; padding:10px
+  }
+  code.k{color:#d6e4ff}
+  .btn-row{display:flex; gap:8px; margin-top:10px; flex-wrap:wrap}
+  button{
+    background:#122047; color:#e6f0ff; border:1px solid #2a3a6d; border-radius:10px; padding:8px 10px; font-size:12px; cursor:pointer
+  }
+  button:hover{background:#16285a}
+</style>
+</head>
+<body>
+  <header>
+    <h1>Labor Market with Microfounded Supply &amp; Demand</h1>
+    <p>
+      Worker: U = ln(c) + ln(ℓ), budget: c + w·ℓ = w·h + (b − T). Firm: π = A·K<sup>1/2</sup>·L<sup>1/2</sup> − w·L (short-run K fixed).<br/>
+      Move the sliders to see how A, K, and B = (b − T) shift curves and the equilibrium (w*, L*). Hours available h is fixed at 24.
+    </p>
+  </header>
+
+  <div class="wrap">
+    <!-- Controls -->
+    <section class="panel" aria-label="controls">
+      <h2>Parameters</h2>
+
+      <div class="control">
+        <label>
+          Productivity A
+          <span class="value"><span id="valA"></span></span>
+        </label>
+        <input id="A" type="range" min="0.5" max="5" step="0.01" value="1.8" />
+       
+      </div>
+
+      <div class="control">
+        <label>
+          Capital K (fixed in short run)
+          <span class="value"><span id="valK"></span></span>
+        </label>
+        <input id="K" type="range" min="1" max="200" step="1" value="40" />
+       
+      </div>
+
+      <div class="control">
+        <label>
+          Net non-labor income B = b − T
+          <span class="value">$<span id="valB"></span></span>
+        </label>
+        <input id="B" type="range" min="-20" max="40" step="0.5" value="8" />
+        
+      </div>
+
+      <div class="btn-row">
+        <button id="reset">Reset</button>
+      </div>
+
+      <div class="formula">
+        <div><b>Worker (h fixed at 24):</b></div>
+        <div>Income I = w·h + B</div>
+        <div>ℓ*(w) = (1/2)·(I/w) = (1/2)·(h + B/w)</div>
+        <div>Supply (interior): L<sub>s</sub>(w) = h − ℓ* = (h/2) − B/(2w). We plot only 0 &lt; L &lt; h.</div>
+        <hr style="border-color:#20305a;border-width:0; height:1px; background:#20305a; margin:8px 0">
+        <div><b>Firm:</b></div>
+        <div>Y = A·(K·L)<sup>1/2</sup></div>
+        <div>FOC: w = (1/2)·A·√K·L<sup>−1/2</sup> ⇒ L<sub>d</sub>(w) = A²K / (4w²). We plot only 0 &lt; L &lt; h.</div>
+        <hr style="border-color:#20305a;border-width:0; height:1px; background:#20305a; margin:8px 0">
+        <div><b>Equilibrium:</b> solve L<sub>d</sub>(w) = L<sub>s</sub>(w) with 0 ≤ L ≤ h.</div>
+      </div>
+    </section>
+
+    <!-- Graph -->
+    <section class="panel canvas-panel" aria-label="graph">
+      <div class="topbar">
+        <div class="legend">
+          <span class="key"><span class="dot s"></span>Supply: Ls(w) = h/2 − B/(2w) (interior only)</span>
+          <span class="key"><span class="dot d"></span>Demand: Ld(w) = A²K / (4w²) (interior only)</span>
+          <span class="key"><span class="dot e"></span>Equilibrium (L*, w*)</span>
+        </div>
+        <div class="stats">
+          <span class="stat">h = <b>24</b> hours</span>
+          <span class="stat">w* = <b id="statW">*</b></span>
+          <span class="stat">L* = <b id="statL">*</b> hours</span>
+        </div>
+      </div>
+
+      <div class="svg-wrap">
+        <svg id="chart" role="img" aria-label="Labor market graph with wage on vertical axis and labor hours on horizontal axis">
+          <!-- Grids -->
+          <g class="grid" id="gridX"></g>
+          <g class="grid" id="gridY"></g>
+          <!-- Axes -->
+          <g class="axis" id="axisX"></g>
+          <g class="axis" id="axisY"></g>
+
+          <!-- Curves -->
+          <path id="pathSupply" class="curve supply" />
+          <path id="pathDemand" class="curve demand" />
+
+          <!-- Equilibrium guides -->
+          <line id="eqV" class="eq-line" />
+          <line id="eqH" class="eq-line" />
+          <circle id="eqPoint" class="eq-point" r="5" />
+          <text id="eqLabel" class="label"></text>
+
+          <!-- Axis titles -->
+          <text id="xTitle" class="label" text-anchor="middle"></text>
+          <text id="yTitle" class="label" text-anchor="middle" transform="rotate(-90)"></text>
+        </svg>
+      </div>
+    </section>
+  </div>
+
+<script>
+(function(){
+  // ========= Fixed settings =========
+  const H_FIXED = 24;          // hours endowment (do not change via UI)
+  const X_MIN = 0, X_MAX = 24; // labor axis fixed (hours)
+  const Y_MIN = 0, Y_MAX = 12; // wage axis fixed
+
+  // ========= Small helpers =========
+  const fmt = (x, d=2)=> {
+    if (!isFinite(x)) return '—';
+    if (Math.abs(x) >= 1000) return x.toFixed(0);
+    if (Math.abs(x) >= 10) return x.toFixed(1);
+    return x.toFixed(d);
+  };
+  const range = (a,b,step)=>{ const out=[]; for(let v=a; v<=b+1e-9; v+=step) out.push(+v.toFixed(12)); return out; };
+
+  // ========= Model =========
+  function Ls_interior(w,h,B){ return (h/2) - (B/(2*w)); } // interior (no clamping)
+  function Ld(w,A,K){ return (A*A*K) / (4*w*w); }
+
+  // Effective (for solving only): clamp to [0,h]
+  function Ls_eff(w,h,B){ return Math.max(0, Math.min(h, Ls_interior(w,h,B))); }
+
+  // Find w* such that Ld(w) = Ls_eff(w) on [wLo, wHi]
+  function solveEquilibrium(A,K,h,B, wLo=0.05, wHi=Y_MAX-1e-6){
+    const f = (w)=> Ld(w,A,K) - Ls_eff(w,h,B);
+
+    // Scan for sign change
+    const Nscan = 220;
+    let wPrev = wLo, fPrev = f(wPrev);
+    let bracket = null, bestW = wPrev, bestAbs = Math.abs(fPrev);
+
+    for (let i=1;i<=Nscan;i++){
+      const t = i/Nscan;
+      const w = wLo + t*(wHi - wLo);
+      const fw = f(w);
+      const abs = Math.abs(fw);
+      if (abs < bestAbs){ bestAbs = abs; bestW = w; }
+      if (fw === 0 || (fPrev < 0 && fw > 0) || (fPrev > 0 && fw < 0)){
+        bracket = [wPrev, w];
+        break;
+      }
+      wPrev = w; fPrev = fw;
+    }
+
+    let wStar;
+    if (bracket){
+      // Bisection
+      let [lo,hi] = bracket, flo=f(lo), fhi=f(hi);
+      for (let it=0; it<50; it++){
+        const mid = 0.5*(lo+hi);
+        const fm = f(mid);
+        if (Math.abs(fm) < 1e-9) { wStar = mid; break; }
+        if ((flo < 0 && fm > 0) || (flo > 0 && fm < 0)){ hi = mid; fhi = fm; }
+        else { lo = mid; flo = fm; }
+        wStar = mid;
+      }
+    } else {
+      wStar = bestW; // approximate
+    }
+    const Ls = Ls_eff(wStar,h,B), LdW = Ld(wStar,A,K);
+    const LStar = Math.max(0, Math.min(h, 0.5*(Ls + LdW)));
+    return { w:wStar, L:LStar };
+  }
+
+  // ========= Chart setup =========
+  const svg = document.getElementById('chart');
+  const axisX = document.getElementById('axisX');
+  const axisY = document.getElementById('axisY');
+  const gridX = document.getElementById('gridX');
+  const gridY = document.getElementById('gridY');
+  const pathS = document.getElementById('pathSupply');
+  const pathD = document.getElementById('pathDemand');
+  const eqV = document.getElementById('eqV');
+  const eqH = document.getElementById('eqH');
+  const eqPoint = document.getElementById('eqPoint');
+  const eqLabel = document.getElementById('eqLabel');
+  const statW = document.getElementById('statW');
+  const statL = document.getElementById('statL');
+  const xTitle = document.getElementById('xTitle');
+  const yTitle = document.getElementById('yTitle');
+
+  const margin = {l:56, b:48, r:18, t:12};
+
+  function size(){
+    const rect = svg.getBoundingClientRect();
+    return {w: rect.width, h: rect.height};
+  }
+
+  function makeScale(xmin,xmax,ymin,ymax){
+    const {w,h} = size();
+    const x0 = margin.l, y0 = margin.t, W = w - margin.l - margin.r, H = h - margin.t - margin.b;
+    const sx = (x)=> x0 + (x - xmin) / (xmax - xmin) * W;
+    const sy = (y)=> y0 + H - (y - ymin) / (ymax - ymin) * H;
+    return {sx, sy, inner:{x:x0, y:y0, W, H}};
+  }
+
+  // ========= Controls =========
+  const A = document.getElementById('A');
+  const K = document.getElementById('K');
+  const B = document.getElementById('B');
+  const valA = document.getElementById('valA');
+  const valK = document.getElementById('valK');
+  const valB = document.getElementById('valB');
+  const resetBtn = document.getElementById('reset');
+
+  const defaults = { A: +A.value, K: +K.value, B: +B.value };
+
+  function readParams(){ return { A:+A.value, K:+K.value, h:H_FIXED, B:+B.value }; }
+  function updateVals(){
+    valA.textContent = fmt(+A.value,2);
+    valK.textContent = fmt(+K.value,0);
+    valB.textContent = fmt(+B.value,1);
+  }
+
+  A.addEventListener('input', () => { updateVals(); draw(); });
+  K.addEventListener('input', () => { updateVals(); draw(); });
+  B.addEventListener('input', () => { updateVals(); draw(); });
+
+  resetBtn.addEventListener('click', ()=>{
+    A.value = defaults.A; K.value = defaults.K; B.value = defaults.B;
+    updateVals(); draw();
+  });
+
+  // ========= Drawing =========
+  function draw(){
+    const p = readParams();
+    updateVals();
+
+    // Fixed scale & ticks
+    const xmin = X_MIN, xmax = X_MAX, ymin = Y_MIN, ymax = Y_MAX;
+    const S = makeScale(xmin,xmax,ymin,ymax);
+
+    // Axis titles
+    xTitle.setAttribute('x', S.inner.x + S.inner.W/2);
+    xTitle.setAttribute('y', S.inner.y + S.inner.H + 38);
+    xTitle.textContent = "Labor (hours),  L";
+
+    yTitle.setAttribute('x', -(S.inner.y + S.inner.H/2));
+    yTitle.setAttribute('y', 20);
+    yTitle.textContent = "Wage,  w";
+
+    // Axes & grids
+    axisX.innerHTML = ''; axisY.innerHTML = '';
+    gridX.innerHTML = ''; gridY.innerHTML = '';
+
+    // X axis (0..24 step 4) — skip grid lines exactly at 0 and 24
+    const xTicks = range(0, 24, 4);
+    const xAxisY = S.sy(0);
+    axisX.insertAdjacentHTML('beforeend', `<path d="M${S.inner.x},${xAxisY} H${S.inner.x+S.inner.W}" />`);
+    xTicks.forEach(v=>{
+      const px = S.sx(v);
+      if (v !== X_MIN && v !== X_MAX){
+        gridX.insertAdjacentHTML('beforeend', `<line x1="${px}" y1="${S.inner.y}" x2="${px}" y2="${S.inner.y+S.inner.H}" />`);
+      }
+      axisX.insertAdjacentHTML('beforeend', `
+        <g class="tick">
+          <line x1="${px}" y1="${xAxisY}" x2="${px}" y2="${xAxisY+6}" />
+          <text x="${px}" y="${xAxisY+18}" text-anchor="middle">${fmt(v,0)}</text>
+        </g>`);
+    });
+
+    // Y axis (0..12 step 2)
+    const yTicks = range(0, 12, 2);
+    const yAxisX = S.sx(0);
+    axisY.insertAdjacentHTML('beforeend', `<path d="M${yAxisX},${S.inner.y} V${S.inner.y+S.inner.H}" />`);
+    yTicks.forEach(v=>{
+      const py = S.sy(v);
+      gridY.insertAdjacentHTML('beforeend', `<line x1="${S.inner.x}" y1="${py}" x2="${S.inner.x+S.inner.W}" y2="${py}" />`);
+      axisY.insertAdjacentHTML('beforeend', `
+        <g class="tick">
+          <line x1="${yAxisX-6}" y1="${py}" x2="${yAxisX}" y2="${py}" />
+          <text x="${yAxisX-10}" y="${py+4}" text-anchor="end">${fmt(v,0)}</text>
+        </g>`);
+    });
+
+    // Build curves (parameterized by w), cropping to interior (0 < L < h)
+    const W_MIN = 0.05, W_MAX = Y_MAX - 1e-6;
+    const N = 260, eps = 1e-6;
+
+    function buildPath(genL){
+      let d = '';
+      let drawing = false;
+      for (let i=0;i<N;i++){
+        const t = i/(N-1);
+        const w = W_MIN + t*(W_MAX - W_MIN);
+        const L = genL(w);
+        const inside = isFinite(L) && (L > X_MIN + 1e-3) && (L < X_MAX - 1e-3);
+        if (inside){
+          const X = S.sx(L), Y = S.sy(w);
+          d += (drawing ? ' L ' : 'M ') + X + ' ' + Y;
+          drawing = true;
+        } else {
+          drawing = false; // break the path instead of drawing verticals at boundaries
+        }
+      }
+      return d;
+    }
+
+    // Supply: use interior formula (no clamping in the path)
+    pathS.setAttribute('d', buildPath((w)=> Ls_interior(w, p.h, p.B)));
+    // Demand: natural formula; crop to interior range
+    pathD.setAttribute('d', buildPath((w)=> Ld(w, p.A, p.K)));
+
+    // Equilibrium (numeric, still uses clamped supply to ensure feasibility)
+    const eq = solveEquilibrium(p.A, p.K, p.h, p.B, W_MIN, W_MAX);
+    const px = S.sx(eq.L), py = S.sy(eq.w);
+
+    // Stats
+    statW.textContent = fmt(eq.w,3);
+    statL.textContent = fmt(eq.L,3);
+
+    // Guides & label
+    const x0 = S.sx(0), y0 = S.sy(0);
+    eqPoint.setAttribute('cx', px);
+    eqPoint.setAttribute('cy', py);
+    eqV.setAttribute('x1', px); eqV.setAttribute('x2', px);
+    eqV.setAttribute('y1', py); eqV.setAttribute('y2', y0);
+    eqH.setAttribute('x1', x0); eqH.setAttribute('x2', px);
+    eqH.setAttribute('y1', py); eqH.setAttribute('y2', py);
+
+    eqLabel.setAttribute('x', px + 8);
+    eqLabel.setAttribute('y', py - 10);
+    eqLabel.textContent = `E: L*=${fmt(eq.L,2)}, w*=${fmt(eq.w,2)}`;
+  }
+
+  // Init
+  window.addEventListener('resize', draw);
+  updateVals();
+  draw();
+})();
+</script>
+</body>
+</html>
